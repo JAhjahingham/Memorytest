@@ -1,0 +1,366 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Retro Memory Master</title>
+    <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet">
+    <style>
+        /* Retro Arcade Styling */
+        body {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            min-height: 100vh;
+            margin: 0;
+            background-color: #1a1a1a;
+            color: #ffffff;
+            font-family: 'Press Start 2P', cursive;
+            padding: 10px;
+        }
+
+        #game-container {
+            position: relative;
+            background-color: #333;
+            border: 5px solid #ff0077; /* Neon Pink */
+            border-radius: 10px;
+            box-shadow: 0 0 25px rgba(255, 0, 119, 0.8), inset 0 0 10px rgba(255, 0, 119, 0.5);
+            width: 90vw;
+            max-width: 500px;
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+
+        /* Scoreboard */
+        #scoreboard {
+            font-size: 14px;
+            color: #00ffcc; /* Neon Cyan */
+            margin-bottom: 20px;
+            text-align: center;
+        }
+
+        /* Game Grid for the four buttons */
+        #game-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            grid-template-rows: 1fr 1fr;
+            gap: 15px;
+            width: 90%;
+            max-width: 400px;
+            aspect-ratio: 1 / 1; /* Keep it square */
+            margin-bottom: 20px;
+        }
+
+        .game-button {
+            aspect-ratio: 1 / 1;
+            border: 3px solid #ffffff;
+            border-radius: 8px;
+            cursor: pointer;
+            opacity: 0.6; /* Dim state */
+            transition: opacity 0.1s, box-shadow 0.1s, transform 0.1s;
+            pointer-events: none; /* Disabled until game starts */
+            box-shadow: 0 4px 0 rgba(0, 0, 0, 0.5);
+        }
+
+        .game-button:active {
+            transform: translateY(2px);
+            box-shadow: 0 2px 0 rgba(0, 0, 0, 0.5);
+        }
+
+        /* Color definitions */
+        #red { background-color: #ff0000; }
+        #blue { background-color: #0000ff; }
+        #green { background-color: #00ff00; }
+        #yellow { background-color: #ffff00; }
+
+        .active {
+            opacity: 1.0;
+            box-shadow: 0 0 20px 5px rgba(255, 255, 255, 0.8);
+        }
+
+        /* Overlay Screens */
+        #overlay-screen {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            background-color: rgba(0, 0, 0, 0.9);
+            text-align: center;
+            z-index: 10;
+            border-radius: 5px;
+        }
+
+        h2 {
+            font-size: 20px;
+            color: #ffcc00;
+            text-shadow: 0 0 8px #ffcc00;
+            margin-bottom: 15px;
+        }
+
+        #message {
+            font-size: 10px;
+            margin-bottom: 20px;
+            color: #fff;
+        }
+
+        #start-button, #restart-button {
+            padding: 10px 20px;
+            font-size: 14px;
+            font-family: 'Press Start 2P', cursive;
+            background-color: #00ccff; /* Cyan button */
+            color: #000000;
+            border: 3px solid #ffffff;
+            border-radius: 4px;
+            cursor: pointer;
+            box-shadow: 0 4px 0 #007799;
+            transition: all 0.1s ease;
+        }
+        
+        #start-button:active, #restart-button:active {
+            box-shadow: 0 1px 0 #007799;
+            transform: translateY(3px);
+        }
+
+        /* Feedback messages */
+        .feedback {
+            font-size: 16px;
+            margin-top: 10px;
+            animation: pulse 0.5s ease-in-out;
+        }
+
+        .win { color: #00ff00; }
+        .lose { color: #ff0000; }
+
+        @keyframes pulse {
+            0% { opacity: 0; transform: scale(0.8); }
+            50% { opacity: 1; transform: scale(1.1); }
+            100% { opacity: 0; transform: scale(1); }
+        }
+    </style>
+</head>
+<body>
+
+    <div id="game-container">
+        <!-- Scoreboard and Feedback -->
+        <div id="scoreboard">
+            LEVEL: <span id="level-display">1</span>
+        </div>
+        <div id="feedback-message" class="feedback" style="opacity: 0;"></div>
+
+        <!-- The 4 game buttons -->
+        <div id="game-grid">
+            <div id="red" class="game-button" data-index="0"></div>
+            <div id="blue" class="game-button" data-index="1"></div>
+            <div id="green" class="game-button" data-index="2"></div>
+            <div id="yellow" class="game-button" data-index="3"></div>
+        </div>
+
+        <!-- Start/Game Over Overlay -->
+        <div id="overlay-screen">
+            <h2 id="overlay-title">MEMORY MASTER</h2>
+            <p id="message">Watch the sequence, then repeat it!</p>
+            <button id="start-button">START</button>
+        </div>
+    </div>
+
+    <script>
+        // DOM Elements
+        const overlayScreen = document.getElementById('overlay-screen');
+        const overlayTitle = document.getElementById('overlay-title');
+        const messageElement = document.getElementById('message');
+        const levelDisplay = document.getElementById('level-display');
+        const feedbackMessage = document.getElementById('feedback-message');
+        const startButton = document.getElementById('start-button');
+        const gameButtons = Array.from(document.querySelectorAll('.game-button'));
+
+        // Game State
+        let sequence = [];
+        let playerSequence = [];
+        let level = 1;
+        let isPlayerTurn = false;
+        let isAnimating = false;
+        const FLASH_DURATION = 350; // ms
+        const PAUSE_DURATION = 150; // ms
+        
+        // Button colors/indices mapping
+        const buttonMap = {
+            0: { id: 'red', color: '#ff0000' },
+            1: { id: 'blue', color: '#0000ff' },
+            2: { id: 'green', color: '#00ff00' },
+            3: { id: 'yellow', color: '#ffff00' }
+        };
+
+        // --- Game Functions ---
+
+        // Adds a random button index to the sequence
+        function nextSequence() {
+            const randomIndex = Math.floor(Math.random() * 4);
+            sequence.push(randomIndex);
+        }
+
+        // Flashes a single button
+        function flashButton(index) {
+            return new Promise(resolve => {
+                const button = gameButtons.find(btn => btn.dataset.index == index);
+                
+                // Light up the button
+                button.classList.add('active');
+                
+                // Play a simple sound feedback (optional, but good for simon)
+                // We'll skip complex audio API for simplicity, but this is where sound would go.
+
+                setTimeout(() => {
+                    // Turn off the button
+                    button.classList.remove('active');
+                    setTimeout(resolve, PAUSE_DURATION); // Pause before next flash
+                }, FLASH_DURATION);
+            });
+        }
+
+        // Plays the entire sequence
+        async function playSequence() {
+            isAnimating = true;
+            isPlayerTurn = false;
+            
+            // Disable buttons during animation
+            gameButtons.forEach(btn => btn.style.pointerEvents = 'none');
+
+            messageElement.textContent = 'WATCH CLOSELY...';
+
+            // Wait a moment before starting
+            await new Promise(r => setTimeout(r, 700));
+
+            for (const index of sequence) {
+                await flashButton(index);
+            }
+
+            // Sequence finished, start player turn
+            startPlayerTurn();
+        }
+
+        function startPlayerTurn() {
+            isAnimating = false;
+            isPlayerTurn = true;
+            playerSequence = [];
+            messageElement.textContent = 'YOUR TURN!';
+            
+            // Enable buttons
+            gameButtons.forEach(btn => btn.style.pointerEvents = 'auto');
+        }
+
+        function checkInput(index) {
+            if (!isPlayerTurn) return;
+
+            playerSequence.push(index);
+
+            // Flash the button visually on player input
+            flashButton(index);
+
+            const currentStep = playerSequence.length - 1;
+
+            if (playerSequence[currentStep] !== sequence[currentStep]) {
+                // Wrong input! Game Over.
+                showFeedback('INCORRECT!', 'lose');
+                endGame(false);
+            } else if (playerSequence.length === sequence.length) {
+                // Correctly completed the sequence!
+                showFeedback('SUCCESS!', 'win');
+                level++;
+                endGame(true); // Triggers next level after delay
+            }
+            // If the sequence is incomplete, continue waiting for input
+        }
+
+        function showFeedback(text, type) {
+            feedbackMessage.textContent = text;
+            feedbackMessage.className = `feedback ${type}`;
+            feedbackMessage.style.opacity = 1;
+            setTimeout(() => {
+                feedbackMessage.style.opacity = 0;
+            }, 1000);
+        }
+
+        // --- Game Flow ---
+
+        function startGame() {
+            level = 1;
+            sequence = [];
+            levelDisplay.textContent = level;
+            overlayScreen.style.display = 'none';
+            
+            startNewRound();
+        }
+
+        function startNewRound() {
+            levelDisplay.textContent = level;
+            nextSequence();
+            playSequence();
+        }
+
+        function endGame(win) {
+            isPlayerTurn = false;
+            isAnimating = true;
+            
+            // Disable buttons entirely
+            gameButtons.forEach(btn => btn.style.pointerEvents = 'none');
+
+            setTimeout(() => {
+                if (win) {
+                    // Move to next round
+                    startNewRound();
+                } else {
+                    // Show Game Over screen
+                    overlayTitle.textContent = 'GAME OVER!';
+                    messageElement.innerHTML = `You reached Level <span class="lose">${level}</span>`;
+                    startButton.textContent = 'RETRY';
+                    overlayScreen.style.display = 'flex';
+                }
+            }, win ? 1500 : 1000);
+        }
+
+        // --- Event Listeners ---
+
+        // Button clicks/taps
+        gameButtons.forEach((button, index) => {
+            button.addEventListener('click', () => checkInput(index));
+            button.addEventListener('touchstart', (e) => {
+                e.preventDefault();
+                checkInput(index);
+            });
+        });
+
+        // Start button handling (used for START and RETRY)
+        startButton.addEventListener('click', startGame);
+
+        // Keyboard support (W, A, S, D or 1, 2, 3, 4)
+        document.addEventListener('keydown', (e) => {
+            if (!isPlayerTurn) return;
+            let index = -1;
+            const key = e.key.toLowerCase();
+            
+            if (key === 'q' || key === '1') index = 0; // Top-Left (Red)
+            else if (key === 'w' || key === '2') index = 1; // Top-Right (Blue)
+            else if (key === 'a' || key === '3') index = 2; // Bottom-Left (Green)
+            else if (key === 's' || key === '4') index = 3; // Bottom-Right (Yellow)
+
+            if (index !== -1) {
+                e.preventDefault();
+                checkInput(index);
+            }
+        });
+
+        // Initial setup
+        window.onload = function() {
+            // Ensure buttons are touch-friendly size (handled by CSS aspect-ratio)
+        };
+    </script>
+</body>
+</html>
